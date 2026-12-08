@@ -107,6 +107,8 @@ var fmtDay=function(s){var d=pd(s);return DNL[d.getDay()]+', '+d.getDate()+' '+M
 /* ---------- dane: plan zajęć (bez JoM) i grafik pracy ---------- */
 /* dane prywatne (plan zajęć, grafik, zadania) wczytują się z prywatnej bazy po zalogowaniu */
 var CLASSES=[],WORK=[],SEED=[],DAY={},TIGHT={},NOPENALTY={'12-24':1,'12-25':1,'12-26':1,'01-01':1};
+var onsite=function(date){return CLASSES.filter(function(x){return x[0]===date&&!x[4];});};
+var remote=function(date){return CLASSES.filter(function(x){return x[0]===date&&x[4];});};
 var KWIATKI_START='2026-12-10';
 
 /* ---------- stan + zapis (Supabase) ---------- */
