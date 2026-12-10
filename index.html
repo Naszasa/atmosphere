@@ -207,7 +207,7 @@ function itemsFor(date){
     if(dd===date)out.push(Object.assign({},o,{date:dd,kind:o.cat==='event'?'event':'task'}));
   });
   out.push({id:'nacz',name:'Mycie naczyń',cat:'dom',start:d.n||null,dur:15,coins:5,pen:'bardzo niska',daily:1});
-  out.push({id:'quiz',name:'Angielski',note:'Quizlet, czytanie, Claude, pisanie albo słuchanie – jak masz ochotę',cat:'nauka',start:d.q||null,dur:(date.slice(5)==='12-24'||date.slice(5)==='12-25')?10:20,coins:20,pen:'rosnąca od niskiej',daily:1});
+  out.push({id:'quiz',name:'Angielski',note:'Quizlet, czytanie, Claude, pisanie albo słuchanie – jak masz ochotę',cat:'nauka',start:d.q||null,dur:(date.slice(5)==='12-24'||date.slice(5)==='12-25')?10:15,coins:20,pen:'rosnąca od niskiej',daily:1});
   var dk=Math.round((pd(date)-pd(KWIATKI_START))/864e5);
   if(dk>=0&&dk%4===0)out.push({id:'kwiat',name:'Podlewanie kwiatków',cat:'dom',start:d.k||'22:30',dur:10,coins:15,pen:'średnia',daily:1});
   if(d.f){var m=d.fm||(longDay(date)?45:90);out.push({id:'fiz',name:'Nauka fizyki'+(m<90?' (skrócona)':''),cat:'nauka',start:d.f,dur:m,coins:m<90?30:60,pen:'rosnąca',daily:1});}
@@ -299,7 +299,7 @@ function freeWindows(date,from){
 function focusMins(date){return itemsFor(date).filter(function(x){return x.kind==='task'&&x.cat==='nauka'&&x.start&&x.dur>=30;}).reduce(function(a,x){return a+x.dur;},0);}
 function capFor(date){var busyDay=CLASSES.some(function(x){return x[0]===date;})||WORK.some(function(x){return x[0]===date;});return busyDay?150:270;}
 function placeTask(mins,deadline,dlTime){
-  var need=mins+(mins>120?30:0),d=appToday(),now=new Date(),nowM=now.getHours()*60+now.getMinutes()+30;
+  var need=mins+(mins>120?30:0),d=appToday(),now=new Date(),nowM=now.getHours()*60+now.getMinutes()+30;if(ds(now)!==d)nowM+=1440;
   var last=deadline,best=null;
   for(var i=0;i<60;i++){
     var day=addD(d,i);if(day>last)break;
