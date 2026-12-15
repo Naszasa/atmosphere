@@ -121,6 +121,7 @@ var CFG=window.MOJDOM_CONFIG||{},sb=null,uid=null,saving=false,again=false,saveT
 var auto={},autoCoins=0,pens=[],penCoins=0,token=null,authMsg='';
 var FN=(CFG.url||'')+'/functions/v1/mojdom';
 function balance(){return Math.max(0,state.coins+autoCoins-penCoins);}
+function reloadLocal(){try{var l=JSON.parse(localStorage.getItem(KEY)||'null');if(l&&(l.updatedAt||0)>state.updatedAt){state=Object.assign(blank(),l);invalidate();render.keep=true;render();}}catch(e){}}
 function save(){
   state.updatedAt=Date.now();
   try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}
@@ -129,7 +130,7 @@ function save(){
 function push(){
   if(!sb||!uid)return;
   if(saving){again=true;return;}
-  saving=true;
+  saving=true;reloadLocal();
   sb.from('app_state').upsert({user_id:uid,data:state,updated_at:new Date().toISOString()}).then(function(r){syncTxt=r.error?'zapis na tym urządzeniu':'zsynchronizowane';render.keep=true;render();})
   .then(function(){return syncPlans();}).then(function(){saving=false;if(again){again=false;push();}},function(){saving=false;});
 }
@@ -180,7 +181,7 @@ function initSync(){
   if(!window.supabase||!CFG.url||!CFG.anonKey){authMsg='Brak konfiguracji (config.js).';render();return;}
   sb=window.supabase.createClient(CFG.url,CFG.anonKey);
   sb.auth.getSession().then(function(r){var s=r.data&&r.data.session;if(s){onLogin(s.user);}else{view='login';render();}});
-  document.addEventListener('visibilitychange',function(){if(!document.hidden)pull();});
+  document.addEventListener('visibilitychange',function(){if(!document.hidden){reloadLocal();pull();}});window.addEventListener('pageshow',function(){reloadLocal();pull();});
   setInterval(function(){if(!document.hidden)pull();},120000);
 }
 function onLogin(user){
