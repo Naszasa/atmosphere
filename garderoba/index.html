@@ -82,10 +82,11 @@ h1{font-size:clamp(26px,4vw,36px);line-height:1.05;margin:0 0 4px;font-weight:60
 .buy b{flex:1 1 160px}.buy .btn{min-height:40px}.buy .btn.go{background:var(--rose);border-color:var(--rose);color:#fff}
 .buy .btn:disabled{opacity:.5;cursor:not-allowed}
 .note{font-size:13px;color:var(--soft);margin-top:10px}
+.wallet a.btn{text-decoration:none;color:inherit}.wst{font-size:13px;color:var(--soft)}
 @media(max-width:700px){.wrap{grid-template-columns:1fr}.mirror{position:relative;top:0;max-width:340px;margin:0 auto}.grid{max-height:none}}
 </style>
 <section>
-<div class="wallet"><span class="coins" id="coins">🪙 0</span><button class="btn sm" id="addc" title="Tylko do testów – w grze monety przyjdą z aplikacji">+100 (test)</button></div>
+<div class="wallet"><a class="btn sm" href="../" id="back">← Aplikacja</a><span class="coins" id="coins">🪙 …</span><span class="wst" id="wst"></span></div>
 <div class="tabs" role="tablist" id="tabs"></div>
 <div class="shelf">
 <div class="buy" id="buy" hidden></div>
@@ -97,9 +98,11 @@ h1{font-size:clamp(26px,4vw,36px);line-height:1.05;margin:0 0 4px;font-weight:60
 <button class="btn" id="undress">Zdejmij ubrania</button>
 <button class="btn" id="switch" hidden>Zmień postać</button>
 </div>
-<p class="note">Rzeczy z ceną 🪙 możesz przymierzyć klikając w nie – kupujesz przyciskiem „Kup”. Na razie monety są testowe; po połączeniu z aplikacją będą to monety zdobyte za zadania.</p>
+<p class="note">Rzeczy z ceną 🪙 możesz przymierzyć klikając w nie – kupujesz przyciskiem „Kup”. Płacisz monetami zdobytymi za zadania w aplikacji.</p>
 </section>
 </div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.min.js"></script>
+<script src="../config.js"></script>
 <script>
 {
 const V='28';
@@ -110,16 +113,21 @@ const COLS=[['brąz','#9b6a4e'],['czarne','#3b302d'],['blond','#dccaa8'],['rude'
 const DEF={f:{hair:5,hcol:'brąz',eye:'niebieskie',top:'tp1',bottom:'pan2',dress:null,shoes:null,acc:null,leg:null,glasses:null,freckles:null,makeup:null,v:{},pose:'stoi'},
  m:{hair:4,hcol:'brąz',eye:'niebieskie',top:'mt1',bottom:'pan2',dress:null,shoes:'sh2',acc:null,glasses:null,freckles:null,makeup:null,v:{},pose:'stoi'}};
 let M=null,tab='hair',st={g:null,f:Object.assign({},DEF.f),m:Object.assign({},DEF.m)};
-try{const s=JSON.parse(localStorage.getItem('atm-wardrobe2')||'null');if(s&&s.f&&s.m)st=s;
-  else{const o=JSON.parse(localStorage.getItem('atm-wardrobe')||'null');if(o)st.f=Object.assign(st.f,o)}}catch(e){}
-for(const g of ['f','m']){st[g]=Object.assign({},DEF[g],st[g]);if(!st[g].v||typeof st[g].v!=='object')st[g].v={}}
+/* ---- wspólny stan z aplikacją (monety + szafa) ---- */
+const AK='mojdom_v1';let APP=null,sb=null,uid=null,autoC=0,penC=0,online=false,synced=false,pend=false,pT=null,busy=false,again=false;
+function readApp(){try{const a=JSON.parse(localStorage.getItem(AK)||'null');return a&&a.v?a:null}catch(e){return null}}
+APP=readApp();
+function norm(s){const o={g:null,f:Object.assign({},DEF.f),m:Object.assign({},DEF.m)};
+  if(s&&s.f&&s.m){Object.assign(o,s)}
+  for(const g of ['f','m']){o[g]=Object.assign({},DEF[g],o[g]);if(!o[g].v||typeof o[g].v!=='object')o[g].v={}}
+  delete o.coins;return o}
+try{let s=APP&&APP.wardrobe;if(!s)s=JSON.parse(localStorage.getItem('atm-wardrobe2')||'null');st=norm(s)}catch(e){st=norm(null)}
 let sel=st[st.g||'f'];
 /* ---- sklep ---- */
 const PRICE={top:90,bottom:90,dress:90,shoes:45,acc:30,leg:35,hair:60,hcol:60,eye:60,makeup:50,freckles:40,glasses:40};
 const FREEHAIR={m:[4,8]};
 function cost(f,v){const it=['top','bottom','dress','shoes','acc','leg'].includes(f)&&M.items.find(i=>i.id===v);return (it&&it.price)||PRICE[f]||40}
 const NAMES={top:'bluzka',bottom:'dół',dress:'sukienka',shoes:'buty',acc:'dodatek',leg:'ozdoba',hair:'fryzura',hcol:'kolor włosów',eye:'kolor oczu',makeup:'makijaż',freckles:'piegi',glasses:'okulary'};
-if(typeof st.coins!=='number')st.coins=200;
 const firstShop=!st.owned;if(!st.owned)st.owned={};
 let trial=null;
 const own=k=>!!st.owned[k];
@@ -132,7 +140,31 @@ function img(src,x,y,w,h,z,clip){return `<img src="${esc(src)}?v=${V}" alt="" st
 function strip(src,i,n){return `background-image:url('${esc(src)}?v=${V}');background-size:${n*100}% 100%;background-position:${n>1?i/(n-1)*100:0}% 0`}
 function lay(src,i,n,x,y,w,h,z){return `<div class="ly" style="left:${pct(x)};top:${pct(y)};width:${pct(w)};height:${pct(h)};z-index:${z};${strip(src,i,n)}"></div>`}
 function piece(it,z){const n=sel.v[it.id]||0;if(n>0&&it.strip)return lay(it.strip,n-1,it.vars.length-1,it.x,it.y,it.w,it.h,z);return img(it.src,it.x,it.y,it.w,it.h,z)}
-function save(){try{const o=trial?Object.assign({},st,{[st.g]:trial.snap}):st;localStorage.setItem('atm-wardrobe2',JSON.stringify(o))}catch(e){}}
+function wcopy(){const o=trial?Object.assign({},st,{[st.g]:trial.snap}):st;return JSON.parse(JSON.stringify(o))}
+function fresh(){const a=readApp();if(a&&(!APP||(a.updatedAt||0)>(APP.updatedAt||0)))APP=a}
+function save(now){const w=wcopy();try{localStorage.setItem('atm-wardrobe2',JSON.stringify(w))}catch(e){}
+  if(!synced){pend=true;return}fresh();if(!APP)return;APP.wardrobe=w;APP.updatedAt=Date.now();try{localStorage.setItem(AK,JSON.stringify(APP))}catch(e){}
+  clearTimeout(pT);pT=setTimeout(push,now?0:1500)}
+function push(){if(!sb||!uid||!APP)return;if(busy){again=true;return}busy=true;fresh();
+  sb.from('app_state').upsert({user_id:uid,data:APP,updated_at:new Date().toISOString()}).then(r=>{busy=false;status(r.error?'zapisano na tym telefonie':'zsynchronizowane');if(again){again=false;push()}},()=>{busy=false})}
+function bal(){return APP?Math.max(0,(APP.coins||0)+autoC-penC):0}
+function status(t){const e=$('wst');if(e)e.textContent=t}
+function pull(){fresh();if(!sb||!uid)return Promise.resolve();
+  return Promise.all([sb.from('app_state').select('data').eq('user_id',uid).maybeSingle(),sb.from('auto_done').select('key,coins').eq('user_id',uid),sb.from('penalties').select('coins').eq('user_id',uid)])
+  .then(r=>{const d=r[0].data&&r[0].data.data;
+    const first=!synced;synced=true;let re=false;
+    if(d&&(d.updatedAt||0)>((APP&&APP.updatedAt)||0)){APP=d;try{localStorage.setItem(AK,JSON.stringify(APP))}catch(e){}
+      if(APP.wardrobe&&!trial&&!(first&&pend)){const g=st.g;st=norm(APP.wardrobe);if(!st.g&&g)st.g=g;sel=st[st.g||'f'];re=true}}
+    else if(APP&&(!d||(d.updatedAt||0)<(APP.updatedAt||0)))push();
+    if(re&&M){pend=false;if(st.g)choose(st.g);else start()}else if(pend){pend=false;save()}
+    autoC=0;(r[1].data||[]).forEach(a=>{if(!(APP&&APP.done&&APP.done[a.key]))autoC+=a.coins||0});
+    penC=0;(r[2].data||[]).forEach(p=>{penC+=p.coins||0});online=true;status('zsynchronizowane');if(M)wallet()},()=>{unlock();status('brak połączenia – monety z tego telefonu');if(M)wallet()})}
+function unlock(){if(synced)return;synced=true;if(pend){pend=false;save()}}
+function initSync(){const C=window.MOJDOM_CONFIG||{};
+  if(!window.supabase||!C.url||!C.anonKey){unlock();status('');return}
+  sb=window.supabase.createClient(C.url,C.anonKey);
+  sb.auth.getSession().then(r=>{const s=r.data&&r.data.session;if(s){uid=s.user.id;status('łączę…');pull()}else{unlock();status('zaloguj się w aplikacji')}},()=>unlock());
+  const back=()=>{if(!document.hidden)pull()};document.addEventListener('visibilitychange',back);window.addEventListener('pageshow',back)}
 function keyOf(f,v){if(!v)return null;if(f==='hair')return 'h:'+st.g+':'+v;if(f==='hcol')return 'hc:'+v;if(f==='eye')return 'e:'+st.g+':'+v;return 'i:'+v}
 function free(f,v){if(!v)return true;const k=keyOf(f,v);if(own(k))return true;
   if(f==='hcol')return v==='brąz';if(f==='eye')return v==='niebieskie'||v==='zielone';
@@ -150,13 +182,13 @@ function want(f,v,apply,label){
   if(trial){Object.assign(sel,trial.snap);trial=null}
   if(has(f,v)){apply();save();ui();return}
   const snap=JSON.parse(JSON.stringify(sel));apply();trial={f,v,snap,p:cost(f,v),label:label||NAMES[f]};ui()}
-function buy(){if(!trial||st.coins<trial.p)return;st.coins-=trial.p;st.owned[keyOf(trial.f,trial.v)]=1;trial=null;save();ui()}
+function buy(){fresh();if(!synced||!trial||!APP||bal()<trial.p)return;APP.coins=(APP.coins||0)-trial.p;st.owned[keyOf(trial.f,trial.v)]=1;trial=null;save(true);ui()}
 function cancel(){if(!trial)return;Object.assign(sel,trial.snap);trial=null;ui()}
 function ui(){draw();shelf();wallet()}
-function wallet(){$('coins').textContent='🪙 '+st.coins;const b=$('buy');
+function wallet(){$('coins').textContent='🪙 '+(APP?bal():'–');const b=$('buy');
   if(!trial){b.hidden=true;b.innerHTML='';return}
-  const lack=trial.p-st.coins;b.hidden=false;
-  b.innerHTML=`<b>Przymierzasz: ${esc(trial.label)} · 🪙 ${trial.p}</b>${lack>0?`<span>Brakuje ${lack} monet</span>`:''}<button class="btn go" id="buyb" ${lack>0?'disabled':''}>Kup</button><button class="btn" id="cancelb">Zdejmij</button>`}
+  const lack=APP?trial.p-bal():trial.p;b.hidden=false;
+  b.innerHTML=`<b>Przymierzasz: ${esc(trial.label)} · 🪙 ${trial.p}</b>${!synced?'<span>Łączę z aplikacją…</span>':!APP?'<span>Otwórz najpierw aplikację i zaloguj się</span>':lack>0?`<span>Brakuje ${lack} monet – zdobądź je za zadania</span>`:''}<button class="btn go" id="buyb" ${lack>0||!synced?'disabled':''}>Kup</button><button class="btn" id="cancelb">Zdejmij</button>`}
 function item(id){return M.items.find(i=>i.id===id&&mine(i))}
 function fx(k,id){return id&&M.face[k].find(i=>i.id===id&&mine(i))}
 function hair(){return P().hair.find(h=>h.style===sel.hair)}
@@ -315,7 +347,6 @@ document.addEventListener('click',e=>{
   if(b.id==='switch'){if(trial)cancel();if(b.dataset.arm){delete b.dataset.arm;b.textContent='Zmień postać';st.g=null;save();start()}else{b.dataset.arm=1;b.textContent='Na pewno? Kliknij jeszcze raz';setTimeout(()=>{if(b.dataset.arm){delete b.dataset.arm;b.textContent='Zmień postać'}},4000)}return}
   if(b.id==='buyb'){buy();return}
   if(b.id==='cancelb'){cancel();return}
-  if(b.id==='addc'){st.coins+=100;save();wallet();return}
   if(b.dataset.fx){const f=b.dataset.fx,v=b.dataset.id||null;want(f,v,()=>{sel[f]=v});return}
   if(b.dataset.t){if(trial)cancel();tab=b.dataset.t;tabs();shelf();return}
   if(b.dataset.c){const v=b.dataset.c;want('hcol',v,()=>{sel.hcol=v},'kolor włosów: '+v);return}
@@ -338,6 +369,7 @@ function choose(g){st.g=g;sel=st[g];fixSel();if(firstShop&&!st._granted){grantCu
 function start(){if(st.g){choose(st.g);return}$('pick').hidden=false;$('main').hidden=true;
   const th=(b,hr)=>`<span class="pv"><span class="sq"><img src="${esc(b)}?v=${V}" alt=""><span class="ly" style="left:${pct(hr.x)};top:${pct(hr.y)};width:${pct(hr.w)};height:${pct(hr.h)};${strip(hr.src,3,M.hair_colors.length)}"></span></span></span>`;
   $('pickgrid').innerHTML=`<button class="who" data-gender="f">${th(M.base,M.hair[4])}<b>Dziewczyna</b></button><button class="who" data-gender="m">${th(M.boy.base,M.boy.hair[5])}<b>Chłopak</b></button>`}
+initSync();
 fetch('dane.json?v='+V,{cache:'no-store'}).then(r=>r.json()).then(m=>{M=m;$('load').remove();start()}).catch(()=>{const l=$('load');if(l)l.textContent='Nie udało się wczytać garderoby.'});
 }
 </script>
